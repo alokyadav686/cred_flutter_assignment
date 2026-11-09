@@ -16,9 +16,9 @@ import 'bank_card.dart';
 //  position, scale and z-order (stack at bottom, unfolds on scroll).
 //
 //  States:
-//   1. Swipe left on a card (or tap it) -> the list scrolls that card to the
-//      top, it tilts in 3D and the 6-action grid appears on the right.
-//      Tap anywhere / swipe right to close.
+//   1. Swipe left on a card -> the list scrolls that card to the top,
+//      it tilts in 3D and the 6-action grid appears on the right.
+//      Swipe right to close.
 //   2. Long press on a card (or tap its pill) -> onOpenDetails (top sheet).
 //   3. Scroll down -> the stack unfolds into a list, scroll back up -> it
 //      folds back into the stack (snaps to either end when you let go).
@@ -75,7 +75,7 @@ class _CardListState extends State<CardList>
   // layout numbers (dp), measured from the screenshots
   static const double cardH = 190;
   static const double gap = 76; // space between two cards (pill lives here)
-  static const double extent = 266; // cardH + gap
+  static const double extent = cardH + gap;
   static const double topPad = 20;
   static const double hMargin = 20;
   static const double stackVisible =
@@ -239,37 +239,6 @@ class _CardListState extends State<CardList>
     return -1;
   }
 
-  void _onTapUp(TapUpDetails d, double w, double vh) {
-    if (expanded != null) {
-      _collapse();
-      return;
-    }
-    final offset = _sc.hasClients ? _sc.offset : 0.0;
-    final pos = d.localPosition;
-    for (var i = 0; i < widget.cards.length; i++) {
-      final s = _slot(i, offset, vh);
-      final cw = (w - 2 * hMargin) * s.scale;
-      final left = (w - cw) / 2;
-      final ch = cardH * s.scale;
-      if (pos.dx >= left &&
-          pos.dx <= left + cw &&
-          pos.dy >= s.top &&
-          pos.dy <= s.top + ch) {
-        _expand(i);
-        return;
-      }
-      final pillTop = s.top + (cardH + 14) * s.scale;
-      if (widget.cards[i].hasPill &&
-          s.pill > 0.6 &&
-          (pos.dx - w / 2).abs() < 80 &&
-          pos.dy >= pillTop &&
-          pos.dy <= pillTop + 34) {
-        widget.onOpenDetails(widget.cards[i]);
-        return;
-      }
-    }
-  }
-
   void _onLongPress(Offset pos, double w, double vh) {
     if (expanded != null) return;
     final i = _cardAt(pos, w, vh);
@@ -311,7 +280,6 @@ class _CardListState extends State<CardList>
             // 2) invisible scroller on top: gives physics + offset + gestures
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapUp: (d) => _onTapUp(d, w, vh),
               onLongPressStart: (d) => _onLongPress(d.localPosition, w, vh),
               onHorizontalDragStart: (d) => _dragStart = d.localPosition,
               onHorizontalDragEnd: (d) => _onHorizontalEnd(d, w, vh),
