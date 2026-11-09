@@ -8,8 +8,25 @@ import 'bank_card.dart';
 // ════════════════════════════════════════════════════════════
 
 class DetailsPanel extends StatelessWidget {
+  // shared with BillsPage so the flying card lands exactly on the panel's card
+  static const double cardHeight = 190;
+  static const double visibleCardHeight = 140; // rest is "above" the screen
+  static const double hPad = 20;
+
   final CardEntity m;
-  const DetailsPanel(this.m, {super.key});
+
+  /// false while the card is flying (BillsPage draws it on top instead).
+  final bool showCard;
+
+  /// false = skeleton rows, true = real rows (cross-fades).
+  final bool loaded;
+
+  const DetailsPanel(
+    this.m, {
+    super.key,
+    this.showCard = true,
+    this.loaded = true,
+  });
 
   Widget _action(IconData i, String t) => Expanded(
     child: Row(
@@ -22,7 +39,53 @@ class DetailsPanel extends StatelessWidget {
     ),
   );
 
-  Widget _row(IconData icon, String label, String value) => Padding(
+  Widget _row(IconData icon, String label, String value) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 300),
+    child: loaded
+        ? _realRow(icon, label, value)
+        : _skeletonRow(), // key differs -> cross-fade
+  );
+
+  Widget _skeletonRow() => Padding(
+    key: const ValueKey('skeleton'),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    child: Row(
+      children: [
+        Container(
+          width: 52,
+          height: 52,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: Color(0xFFEAEAEA),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _bar(80, 8),
+              const SizedBox(height: 10),
+              _bar(190, 10),
+            ],
+          ),
+        ),
+        _bar(8, 8),
+      ],
+    ),
+  );
+
+  Widget _bar(double w, double h) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(
+      color: const Color(0xFFEAEAEA),
+      borderRadius: BorderRadius.circular(4),
+    ),
+  );
+
+  Widget _realRow(IconData icon, String label, String value) => Padding(
+    key: ValueKey('row-$label'),
     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
     child: Row(
       children: [
@@ -71,15 +134,21 @@ class DetailsPanel extends StatelessWidget {
         children: [
           // only the bottom 140dp of the card is visible (rest is "above" the screen)
           SizedBox(
-            height: 140,
+            height: visibleCardHeight,
             child: ClipRect(
               child: OverflowBox(
                 alignment: Alignment.bottomCenter,
-                minHeight: 190,
-                maxHeight: 190,
+                minHeight: cardHeight,
+                maxHeight: cardHeight,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: SizedBox(height: 190, child: BankCard(m)),
+                  padding: const EdgeInsets.symmetric(horizontal: hPad),
+                  child: SizedBox(
+                    height: cardHeight,
+                    child: Opacity(
+                      opacity: showCard ? 1 : 0,
+                      child: BankCard(m),
+                    ),
+                  ),
                 ),
               ),
             ),

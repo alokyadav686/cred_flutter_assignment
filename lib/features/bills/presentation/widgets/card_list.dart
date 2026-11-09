@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:card_management_screen/features/bills/domain/entities/card_entity.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 
 import 'bank_card.dart';
 
@@ -58,12 +59,19 @@ const _actionRows = <List<_Act>>[
 
 class CardList extends StatefulWidget {
   final List<CardEntity> cards;
-  final void Function(CardEntity) onOpenDetails;
+  /// [globalRect] = where the pressed card is drawn right now (screen coords),
+  /// used by the page to fly the card into the details sheet.
+  final void Function(CardEntity card, int index, Rect globalRect)
+  onOpenDetails;
+
+  /// Card that is currently "lifted" into the details sheet -> not painted here.
+  final int? hiddenIndex;
 
   const CardList({
     super.key,
     required this.cards,
     required this.onOpenDetails,
+    this.hiddenIndex,
   });
 
   @override
@@ -239,10 +247,25 @@ class _CardListState extends State<CardList>
     return -1;
   }
 
+  // Long press: find the card under the finger, measure exactly where it is
+  // drawn right now (it may be scaled / stacked) and hand that rect to the page.
+  // The page hides this card in the list, flies it into the details sheet and,
+  // on close, flips it once and lands it back on this very rect.
   void _onLongPress(Offset pos, double w, double vh) {
-    if (expanded != null) return;
+    if (expanded != null || widget.hiddenIndex != null) return;
     final i = _cardAt(pos, w, vh);
-    if (i >= 0) widget.onOpenDetails(widget.cards[i]);
+    if (i < 0) return;
+
+    final offset = _sc.hasClients ? _sc.offset : 0.0;
+    final s = _slot(i, offset, vh);
+    final cw = (w - 2 * hMargin) * s.scale;
+    final local = Rect.fromLTWH((w - cw) / 2, s.top, cw, cardH * s.scale);
+    final origin = (context.findRenderObject() as RenderBox).localToGlobal(
+      Offset.zero,
+    );
+
+    HapticFeedback.mediumImpact();
+    widget.onOpenDetails(widget.cards[i], i, local.shift(origin));
   }
 
   void _onHorizontalEnd(DragEndDetails d, double w, double vh) {
@@ -316,7 +339,7 @@ class _CardListState extends State<CardList>
 
     // paint back-to-front so lower index ends up on top (matters in the stack)
     for (var i = widget.cards.length - 1; i >= 0; i--) {
-      if (i == expanded) continue;
+      if (i == expanded || i == widget.hiddenIndex) continue;
       final s = _slot(i, offset, vh);
       if (s.top > vh || s.top + (cardH + 46) * s.scale < 0) continue;
       final card = widget.cards[i];
