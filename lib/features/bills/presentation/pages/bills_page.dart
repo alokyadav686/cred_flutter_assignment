@@ -24,11 +24,21 @@ class _BillsView extends StatefulWidget {
 
 class _BillsViewState extends State<_BillsView>
     with SingleTickerProviderStateMixin {
+  // The controller value IS the geometric position of the sheet
+  // (0 = hidden above the screen, 1 = fully open). Curves are applied in
+  // animateTo(), so finger-dragging maps 1:1 to movement.
   late final AnimationController _sheet = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 350),
+    duration: const Duration(milliseconds: 380),
   );
+  late final Animation<Offset> _slide = Tween<Offset>(
+    begin: const Offset(0, -1),
+    end: Offset.zero,
+  ).animate(_sheet);
+
+  final GlobalKey _panelKey = GlobalKey();
   CardEntity? detail;
+  bool _closing = false;
 
   @override
   void dispose() {
@@ -37,13 +47,47 @@ class _BillsViewState extends State<_BillsView>
   }
 
   void _openSheet(CardEntity m) {
+    if (detail != null) return;
     setState(() => detail = m);
-    _sheet.forward(from: 0);
+    _sheet.value = 0;
+    _sheet.animateTo(
+      1,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> _closeSheet() async {
-    await _sheet.reverse();
+    if (detail == null || _closing) return;
+    _closing = true;
+    final remaining = _sheet.value;
+    await _sheet.animateTo(
+      0,
+      duration: Duration(milliseconds: (120 + 160 * remaining).round()),
+      curve: Curves.easeInCubic,
+    );
+    _closing = false;
     if (mounted) setState(() => detail = null);
+  }
+
+  void _onSheetDragUpdate(DragUpdateDetails d) {
+    if (_closing) return;
+    final h = _panelKey.currentContext?.size?.height ?? 520;
+    _sheet.value = (_sheet.value + d.delta.dy / h).clamp(0.0, 1.0);
+  }
+
+  void _onSheetDragEnd(DragEndDetails d) {
+    if (_closing) return;
+    final v = d.primaryVelocity ?? 0; // negative = upwards
+    if (v < -300 || (v < 300 && _sheet.value < 0.65)) {
+      _closeSheet();
+    } else {
+      _sheet.animateTo(
+        1,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   @override
@@ -87,17 +131,16 @@ class _BillsViewState extends State<_BillsView>
             Align(
               alignment: Alignment.topCenter,
               child: SlideTransition(
-                position:
-                    Tween<Offset>(
-                      begin: const Offset(0, -1),
-                      end: Offset.zero,
-                    ).animate(
-                      CurvedAnimation(
-                        parent: _sheet,
-                        curve: Curves.easeOutCubic,
-                      ),
-                    ),
-                child: DetailsPanel(detail!),
+                position: _slide,
+                child: GestureDetector(
+                  onVerticalDragUpdate: _onSheetDragUpdate,
+                  onVerticalDragEnd: _onSheetDragEnd,
+                  // raster once, then the sheet only moves as a texture
+                  child: RepaintBoundary(
+                    key: _panelKey,
+                    child: DetailsPanel(detail!),
+                  ),
+                ),
               ),
             ),
           ],

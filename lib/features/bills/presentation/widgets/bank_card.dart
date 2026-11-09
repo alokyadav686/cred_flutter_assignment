@@ -5,11 +5,35 @@ class BankCard extends StatelessWidget {
   final CardEntity m;
   const BankCard(this.m, {super.key});
 
+  static LinearGradient _fallbackGradient(CardEntity m) {
+    final seed = m.id.hashCode.abs() % 3;
+    switch (seed) {
+      case 0:
+        return const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFB3185B), Color(0xFF8B0F46)],
+        );
+      case 1:
+        return const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF232B31), Color(0xFF0C0F12)],
+        );
+      default:
+        return const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF1D8EE9), Color(0xFF0D66B8)],
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(18);
     const white = TextStyle(color: Colors.white);
-    const fallback = Color(0xFF2B2B2B);
+    final gradient = _fallbackGradient(m);
 
     // "₹50,000.00" -> "₹50,000" + ".00"
     final amt = m.amountText ?? '';
@@ -17,10 +41,27 @@ class BankCard extends StatelessWidget {
     final whole = dot == -1 ? amt : amt.substring(0, dot);
     final paise = dot == -1 ? '' : amt.substring(dot);
 
+    // Decode the artwork at screen size, not at its full source resolution
+    // (big bitmaps are a classic cause of jank while cards are animating).
+    final decodeWidth = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .round();
+
+    final background = m.backgroundUrl.trim().isNotEmpty
+        ? Image.network(
+            m.backgroundUrl,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            cacheWidth: decodeWidth,
+            errorBuilder: (_, _, _) => DecoratedBox(
+              decoration: BoxDecoration(gradient: gradient),
+            ),
+          )
+        : DecoratedBox(decoration: BoxDecoration(gradient: gradient));
+
     return Container(
       decoration: BoxDecoration(
         borderRadius: r,
-        color: fallback,
         boxShadow: const [
           BoxShadow(
             color: Color(0x40000000),
@@ -34,12 +75,7 @@ class BankCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.network(
-              m.backgroundUrl,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => const ColoredBox(color: fallback),
-            ),
+            background,
             Padding(
               padding: const EdgeInsets.all(20),
               child: Stack(
@@ -106,14 +142,14 @@ class BankCard extends StatelessWidget {
                         ],
                       ),
                     )
-                  else if (m.networkLogoUrl != null)
+                  else if (m.networkLogoUrl != null && m.networkLogoUrl!.isNotEmpty)
                     Positioned(
                       right: 0,
                       top: 0,
                       child: Image.network(
                         m.networkLogoUrl!,
                         height: 22,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                     ),
                   Positioned(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:card_management_screen/features/bills/domain/entities/card_entity.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'bank_card.dart';
@@ -9,17 +10,24 @@ import 'bank_card.dart';
 // ════════════════════════════════════════════════════════════
 //  CARD LIST
 //
-//  Cards are NOT children of the scroll view. An invisible
-//  ListView sits on top only to give scroll physics + offset.
+//  Idea: cards are NOT children of the scroll view. An invisible
+//  ListView sits on top only to give us scroll physics + offset.
 //  We paint the cards ourselves from the offset, so we control
 //  position, scale and z-order (stack at bottom, unfolds on scroll).
 //
-//  Unfold animation:
-//   - each card has its own progress, staggered one after another
-//   - easeOutCubic on each card's progress
-//   - stack stays pinned while scrolling
-//   - pill fades in only at the end of a card's unfold
-//   - on scroll end, it snaps to fully stacked / fully unfolded
+//  States:
+//   1. Swipe left on a card (or tap it) -> the list scrolls that card to the
+//      top, it tilts in 3D and the 6-action grid appears on the right.
+//      Tap anywhere / swipe right to close.
+//   2. Long press on a card (or tap its pill) -> onOpenDetails (top sheet).
+//   3. Scroll down -> the stack unfolds into a list, scroll back up -> it
+//      folds back into the stack (snaps to either end when you let go).
+//
+//  PERFORMANCE
+//   * Each BankCard is built ONCE (cached, RepaintBoundary). The scroll
+//     listener only moves / scales them, it never rebuilds their contents.
+//   * The alternating pill text has its own ValueListenableBuilder, so the
+//     card layer does not rebuild every 3 seconds.
 // ════════════════════════════════════════════════════════════
 
 class _Slot {
@@ -52,7 +60,11 @@ class CardList extends StatefulWidget {
   final List<CardEntity> cards;
   final void Function(CardEntity) onOpenDetails;
 
-  const CardList({super.key, required this.cards, required this.onOpenDetails});
+  const CardList({
+    super.key,
+    required this.cards,
+    required this.onOpenDetails,
+  });
 
   @override
   State<CardList> createState() => _CardListState();
@@ -60,21 +72,20 @@ class CardList extends StatefulWidget {
 
 class _CardListState extends State<CardList>
     with SingleTickerProviderStateMixin {
-  // layout numbers (dp)
+  // layout numbers (dp), measured from the screenshots
   static const double cardH = 190;
   static const double gap = 76; // space between two cards (pill lives here)
   static const double extent = 266; // cardH + gap
   static const double topPad = 20;
   static const double hMargin = 20;
-  static const double stackVisible = 120; // visible part of front stacked card
+  static const double stackVisible =
+      120; // how much of the front stacked card shows
 
-  // unfold tuning
+  // ── unfold tuning ──
   static const double stagger = 36; // scroll delay between two cards starting
   static const double span = 150; // scroll distance one card takes to unfold
-
-  // total scroll needed to fully unfold the stack (depends on card count)
-  double get _unfoldEnd =>
-      math.max(0, widget.cards.length - 2) * stagger + span;
+  // total scroll needed = 3 * stagger + span  (= 258, must stay < extent)
+  static const double unfoldEnd = 3 * stagger + span;
 
   final _sc = ScrollController();
   late final AnimationController _tilt = AnimationController(
@@ -84,6 +95,10 @@ class _CardListState extends State<CardList>
   final _pillTick = ValueNotifier<bool>(false);
   Timer? _timer;
   bool _snapping = false;
+  bool _expanding = false;
+  Offset? _dragStart;
+
+  List<Widget> _cardWidgets = const [];
 
   int? expanded; // index of the card that is tilted with action grid
   bool loaded = false; // skeleton -> real icons
@@ -91,11 +106,21 @@ class _CardListState extends State<CardList>
   @override
   void initState() {
     super.initState();
-    // pill text alternates "pending actions" <-> "View details"
+    _syncCards();
+    // pill text alternates "2 pending actions" <-> "View details"
     _timer = Timer.periodic(
       const Duration(seconds: 3),
       (_) => _pillTick.value = !_pillTick.value,
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant CardList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.cards, widget.cards)) {
+      _syncCards();
+      expanded = null;
+    }
   }
 
   @override
@@ -105,6 +130,18 @@ class _CardListState extends State<CardList>
     _tilt.dispose();
     _pillTick.dispose();
     super.dispose();
+  }
+
+  /// Builds every card exactly once. The same instances are reused in every
+  /// frame so Flutter never rebuilds / repaints card contents while animating.
+  void _syncCards() {
+    _cardWidgets = [
+      for (int i = 0; i < widget.cards.length; i++)
+        RepaintBoundary(
+          key: ValueKey('card-$i'),
+          child: BankCard(widget.cards[i]),
+        ),
+    ];
   }
 
   // Unfold progress (0..1, eased) of card i for a given scroll offset.
@@ -143,8 +180,8 @@ class _CardListState extends State<CardList>
   void _snapIfNeeded() {
     if (_snapping || expanded != null || !_sc.hasClients) return;
     final o = _sc.offset;
-    if (o <= 0.5 || o >= _unfoldEnd - 0.5) return;
-    final target = o > _unfoldEnd * 0.4 ? _unfoldEnd : 0.0;
+    if (o <= 0.5 || o >= unfoldEnd - 0.5) return;
+    final target = o > unfoldEnd * 0.4 ? unfoldEnd : 0.0;
     _snapping = true;
     _sc
         .animateTo(
@@ -156,6 +193,8 @@ class _CardListState extends State<CardList>
   }
 
   Future<void> _expand(int i) async {
+    if (expanded != null || _expanding) return;
+    _expanding = true;
     if (_sc.hasClients) {
       final target = (i * extent).clamp(0.0, _sc.position.maxScrollExtent);
       await _sc.animateTo(
@@ -169,6 +208,7 @@ class _CardListState extends State<CardList>
       expanded = i;
       loaded = false;
     });
+    _expanding = false;
     _tilt.forward(from: 0);
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted && expanded == i) setState(() => loaded = true);
@@ -179,6 +219,24 @@ class _CardListState extends State<CardList>
     setState(() => loaded = false);
     await _tilt.reverse();
     if (mounted) setState(() => expanded = null);
+  }
+
+  // index of the card under [pos], or -1
+  int _cardAt(Offset pos, double w, double vh) {
+    final offset = _sc.hasClients ? _sc.offset : 0.0;
+    for (var i = 0; i < widget.cards.length; i++) {
+      final s = _slot(i, offset, vh);
+      final cw = (w - 2 * hMargin) * s.scale;
+      final left = (w - cw) / 2;
+      final ch = cardH * s.scale;
+      if (pos.dx >= left &&
+          pos.dx <= left + cw &&
+          pos.dy >= s.top &&
+          pos.dy <= s.top + ch) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   void _onTapUp(TapUpDetails d, double w, double vh) {
@@ -212,33 +270,57 @@ class _CardListState extends State<CardList>
     }
   }
 
+  void _onLongPress(Offset pos, double w, double vh) {
+    if (expanded != null) return;
+    final i = _cardAt(pos, w, vh);
+    if (i >= 0) widget.onOpenDetails(widget.cards[i]);
+  }
+
+  void _onHorizontalEnd(DragEndDetails d, double w, double vh) {
+    final v = d.primaryVelocity ?? 0; // negative = swipe left
+    if (expanded != null) {
+      if (v > 300) _collapse();
+      return;
+    }
+    final start = _dragStart;
+    if (v < -300 && start != null) {
+      final i = _cardAt(start, w, vh);
+      if (i >= 0) _expand(i);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, c) {
+        if (widget.cards.isEmpty) {
+          return const Center(child: Text('No cards available'));
+        }
         final w = c.maxWidth, vh = c.maxHeight;
         final bottomPad = math.max(0.0, vh - extent - topPad);
 
         return Stack(
           children: [
-            // 1) cards, painted by us
+            // 1) cards, painted by us (moves only on scroll)
             ClipRect(
               child: AnimatedBuilder(
-                animation: Listenable.merge([_sc, _pillTick]),
+                animation: _sc,
                 builder: (context, _) => _cardsLayer(w, vh),
               ),
             ),
-            // 2) invisible scroller on top: gives physics + offset + taps
+            // 2) invisible scroller on top: gives physics + offset + gestures
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) => _onTapUp(d, w, vh),
+              onLongPressStart: (d) => _onLongPress(d.localPosition, w, vh),
+              onHorizontalDragStart: (d) => _dragStart = d.localPosition,
+              onHorizontalDragEnd: (d) => _onHorizontalEnd(d, w, vh),
               child: NotificationListener<ScrollEndNotification>(
                 onNotification: (_) {
                   Future.microtask(_snapIfNeeded);
                   return false;
                 },
                 child: ListView.builder(
-                  key: const ValueKey('cards_scroller'),
                   controller: _sc,
                   physics: expanded != null
                       ? const NeverScrollableScrollPhysics()
@@ -262,17 +344,17 @@ class _CardListState extends State<CardList>
   Widget _cardsLayer(double w, double vh) {
     final offset = _sc.hasClients ? _sc.offset : 0.0;
     final cw = w - 2 * hMargin;
-    final showDetails = _pillTick.value;
     final children = <Widget>[];
 
     // paint back-to-front so lower index ends up on top (matters in the stack)
     for (var i = widget.cards.length - 1; i >= 0; i--) {
       if (i == expanded) continue;
-      final card = widget.cards[i];
       final s = _slot(i, offset, vh);
       if (s.top > vh || s.top + (cardH + 46) * s.scale < 0) continue;
+      final card = widget.cards[i];
       children.add(
         Positioned(
+          key: ValueKey('item-$i'),
           left: hMargin,
           top: s.top,
           width: cw,
@@ -283,19 +365,13 @@ class _CardListState extends State<CardList>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(height: cardH, child: BankCard(card)),
-                if (card.hasPill) ...[
-                  const SizedBox(height: 14),
+                SizedBox(height: cardH, child: _cardWidgets[i]),
+                const SizedBox(height: 14),
+                if (card.hasPill)
                   Opacity(
                     opacity: s.pill,
-                    child: Center(
-                      child: _Pill(
-                        details: showDetails || card.pendingActionsText == null,
-                        pendingText: card.pendingActionsText,
-                      ),
-                    ),
+                    child: Center(child: _pillFor(card)),
                   ),
-                ],
               ],
             ),
           ),
@@ -305,8 +381,31 @@ class _CardListState extends State<CardList>
     return Stack(children: children);
   }
 
+  // alternates the pending-actions text and "View details" (own rebuild scope)
+  Widget _pillFor(CardEntity card) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _pillTick,
+      builder: (context, alt, _) {
+        final pending = card.pendingActionsText;
+        final String text;
+        final bool warn;
+        if (pending != null && card.hasViewDetails) {
+          text = alt ? 'View details' : pending;
+          warn = !alt;
+        } else if (pending != null) {
+          text = pending;
+          warn = true;
+        } else {
+          text = 'View details';
+          warn = false;
+        }
+        return _Pill(text: text, warn: warn);
+      },
+    );
+  }
+
   Widget _expandedOverlay(double w, double vh) {
-    final m = widget.cards[expanded!];
+    final idx = expanded!;
     return AnimatedBuilder(
       animation: _tilt,
       builder: (context, _) {
@@ -354,7 +453,7 @@ class _CardListState extends State<CardList>
               child: Transform(
                 alignment: Alignment.center,
                 transform: m4,
-                child: BankCard(m),
+                child: _cardWidgets[idx],
               ),
             ),
           ],
@@ -431,16 +530,16 @@ class _ActionItem extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  final bool details;
-  final String? pendingText;
-  const _Pill({required this.details, this.pendingText});
+  final String text;
+  final bool warn;
+  const _Pill({required this.text, required this.warn});
 
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 350),
       child: Container(
-        key: ValueKey(details),
+        key: ValueKey(text),
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
@@ -451,12 +550,12 @@ class _Pill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!details) ...[
+            if (warn) ...[
               const Icon(Icons.error, color: Color(0xFFE53935), size: 18),
               const SizedBox(width: 8),
             ],
             Text(
-              details ? 'View details' : (pendingText ?? ''),
+              text,
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

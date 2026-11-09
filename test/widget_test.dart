@@ -33,10 +33,10 @@ void main() {
           id: 'card_101',
           last4Text: '•• 1234',
           holder: 'ADITI SHARMA',
-          backgroundUrl: 'https://example.com/card-a.png',
-          miniCardUrl: 'https://example.com/mini-card.png',
+          backgroundUrl: '',
+          miniCardUrl: '',
           payTitle: 'Pay now',
-          networkLogoUrl: 'https://example.com/visa.png',
+          networkLogoUrl: '',
           amountText: '₹50,000.00',
           dueText: 'DUE ON 18 SEP',
           pendingActionsText: '2 pending actions',
@@ -114,8 +114,11 @@ void main() {
       client: MockClient((request) async {
         expect(request.url.toString(), contains('/p87/card-management'));
         final payload = utf8.encode(jsonEncode(mockPayload));
-        return http.Response.bytes(payload, 200,
-            headers: {'content-type': 'application/json; charset=utf-8'});
+        return http.Response.bytes(
+          payload,
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
       }),
     );
 
@@ -140,6 +143,51 @@ void main() {
     expect(find.byType(BillsApp), findsOneWidget);
   });
 
+  testWidgets('left swipe opens the detail panel for the active card', (
+    tester,
+  ) async {
+    await tester.pumpWidget(BillsApp(repository: mockRepository));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const ValueKey('cards_scroller')),
+      const Offset(-200, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('SEPTEMBER 7TH'), findsOneWidget);
+    expect(find.text('latest statement'), findsOneWidget);
+  });
+
+  testWidgets('a moderate left swipe still opens the detail panel', (
+    tester,
+  ) async {
+    await tester.pumpWidget(BillsApp(repository: mockRepository));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const ValueKey('cards_scroller')),
+      const Offset(-60, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('SEPTEMBER 7TH'), findsOneWidget);
+    expect(find.text('latest statement'), findsOneWidget);
+  });
+
+  testWidgets('long press opens the detail panel for the active card', (
+    tester,
+  ) async {
+    await tester.pumpWidget(BillsApp(repository: mockRepository));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(const ValueKey('cards_scroller')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('SEPTEMBER 7TH'), findsOneWidget);
+    expect(find.text('latest statement'), findsOneWidget);
+  });
+
   testWidgets('card stack animation stays within the acceptable frame budget', (
     tester,
   ) async {
@@ -157,7 +205,10 @@ void main() {
 
     await tester.pumpWidget(BillsApp(repository: mockRepository));
     await tester.pumpAndSettle();
-    await tester.drag(find.byKey(const ValueKey('cards_scroller')), const Offset(0, -220));
+    await tester.drag(
+      find.byKey(const ValueKey('cards_scroller')),
+      const Offset(0, -220),
+    );
     await tester.pump();
 
     final longestFrame = timings.isEmpty
