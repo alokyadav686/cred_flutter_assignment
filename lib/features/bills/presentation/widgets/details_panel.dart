@@ -3,22 +3,13 @@ import 'package:flutter/material.dart';
 
 import 'bank_card.dart';
 
-// ════════════════════════════════════════════════════════════
-//  DETAILS PANEL (drops from the top, rest of screen dimmed)
-// ════════════════════════════════════════════════════════════
-
 class DetailsPanel extends StatelessWidget {
-  // shared with BillsPage so the flying card lands exactly on the panel's card
   static const double cardHeight = 190;
-  static const double visibleCardHeight = 140; // rest is "above" the screen
+  static const double visibleCardHeight = 140;
   static const double hPad = 20;
 
   final CardEntity m;
-
-  /// false while the card is flying (BillsPage draws it on top instead).
   final bool showCard;
-
-  /// false = skeleton rows, true = real rows (cross-fades).
   final bool loaded;
 
   const DetailsPanel(
@@ -41,9 +32,7 @@ class DetailsPanel extends StatelessWidget {
 
   Widget _row(IconData icon, String label, String value) => AnimatedSwitcher(
     duration: const Duration(milliseconds: 300),
-    child: loaded
-        ? _realRow(icon, label, value)
-        : _skeletonRow(), // key differs -> cross-fade
+    child: loaded ? _realRow(icon, label, value) : _skeletonRow(),
   );
 
   Widget _skeletonRow() => Padding(
@@ -132,7 +121,6 @@ class DetailsPanel extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // only the bottom 140dp of the card is visible (rest is "above" the screen)
           SizedBox(
             height: visibleCardHeight,
             child: ClipRect(

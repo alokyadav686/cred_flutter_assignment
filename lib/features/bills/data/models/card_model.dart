@@ -16,12 +16,10 @@ class CardModel extends CardEntity {
     super.hasViewDetails,
   });
 
-  /// [item] = one item of `items[]` whose template_name == cm_card_instrument
   factory CardModel.fromJson(Map<String, dynamic> item, int index) {
     final body = item.obj('template_properties').obj('body');
     final statement = body.obj('statement');
 
-    // flipper pills: pending_action / view_details
     String? pending;
     var hasView = false;
     for (final p in body.objList('flipper_pill')) {

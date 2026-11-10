@@ -35,14 +35,11 @@ class BankCard extends StatelessWidget {
     const white = TextStyle(color: Colors.white);
     final gradient = _fallbackGradient(m);
 
-    // "₹50,000.00" -> "₹50,000" + ".00"
     final amt = m.amountText ?? '';
     final dot = amt.lastIndexOf('.');
     final whole = dot == -1 ? amt : amt.substring(0, dot);
     final paise = dot == -1 ? '' : amt.substring(dot);
 
-    // Decode the artwork at screen size, not at its full source resolution
-    // (big bitmaps are a classic cause of jank while cards are animating).
     final decodeWidth = (MediaQuery.sizeOf(context).width *
             MediaQuery.devicePixelRatioOf(context))
         .round();

@@ -27,8 +27,6 @@ class _BillsView extends StatefulWidget {
 
 class _BillsViewState extends State<_BillsView>
     with TickerProviderStateMixin {
-  // SHEET: 0 = hidden above the screen, 1 = fully open. Curves are applied in
-  // animateTo(), so finger-dragging maps 1:1 to movement.
   late final AnimationController _sheet = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 600),
@@ -38,35 +36,25 @@ class _BillsViewState extends State<_BillsView>
     end: Offset.zero,
   ).animate(_sheet);
 
-  // CARD FLIGHT (linear 0..1, the curve is applied while painting because an
-  // AnimationController clamps to 0..1 and we want an overshoot on open).
-  //   open : list slot  -> its place inside the sheet
-  //   close: place in the sheet (tilting) -> back to its list slot
   late final AnimationController _fly = AnimationController(vsync: this);
 
   static const _openCurve = _BackOut(2.4);
   static const _closeCurve = Curves.easeInOutCubic;
 
-  // ── tilt tuning (measured from the reference video, 15s-20s) ──
-  // The card is NEVER flipped over. While it flies it only LEANS a little
-  // (rotateX, radians) and is flat again before it lands:
-  //   open : card leans back   (top edge towards you, bottom edge narrower)
-  //   close: card leans forward (bottom edge towards you, top edge narrower)
-  // If a lean goes the wrong way on your device, flip the sign of that value.
-  static const double _openTilt = 0.45; // ~26 degrees at the peak
-  static const double _closeTilt = 0.50; // ~29 degrees at the peak
-  static const double _tiltSpan = 0.5; // tilt lives in the first 50% of flight
-  static const int _flyBackMs = 650; // close flight duration
+  static const double _openTilt = 0.45;
+  static const double _closeTilt = 0.50;
+  static const double _tiltSpan = 0.5;
+  static const int _flyBackMs = 650;
 
   final GlobalKey _panelKey = GlobalKey();
   CardEntity? detail;
-  int? _detailIndex; // card hidden in the list while it is lifted
-  bool _flying = false; // overlay card is visible (panel's own card hidden)
+  int? _detailIndex;
+  bool _flying = false;
   bool _closing = false;
-  bool _loaded = false; // skeleton rows -> real rows
+  bool _loaded = false;
   Rect _from = Rect.zero;
   Rect _to = Rect.zero;
-  Rect _slotRect = Rect.zero; // card's rect in the list (page coords)
+  Rect _slotRect = Rect.zero;
   double _dimStart = 1;
 
   @override
@@ -79,7 +67,6 @@ class _BillsViewState extends State<_BillsView>
   double get _cardW =>
       MediaQuery.sizeOf(context).width - 2 * DetailsPanel.hPad;
 
-  // card rect inside the sheet when the sheet is at [sheetValue]
   Rect _cardInSheet(double sheetValue) {
     final h = _panelKey.currentContext?.size?.height ?? 520;
     final panelTop = (sheetValue - 1) * h;
@@ -119,7 +106,6 @@ class _BillsViewState extends State<_BillsView>
         .whenComplete(() {
           if (mounted && !_closing) setState(() => _flying = false);
         });
-    // skeleton first, real rows a moment later (like the reference video)
     Future.delayed(const Duration(milliseconds: 350), () {
       if (mounted && detail == m && !_closing) setState(() => _loaded = true);
     });
@@ -164,7 +150,7 @@ class _BillsViewState extends State<_BillsView>
 
   void _onSheetDragEnd(DragEndDetails d) {
     if (_closing || _flying) return;
-    final v = d.primaryVelocity ?? 0; // negative = upwards
+    final v = d.primaryVelocity ?? 0;
     if (v < -300 || (v < 300 && _sheet.value < 0.65)) {
       _closeSheet();
     } else {
@@ -176,7 +162,6 @@ class _BillsViewState extends State<_BillsView>
     }
   }
 
-  // dim stays until the card has landed back on its slot
   double _dim() {
     if (!_flying) return _sheet.value;
     final t = _fly.value;
@@ -188,13 +173,10 @@ class _BillsViewState extends State<_BillsView>
   Widget _flyingCard() {
     final raw = _fly.value;
     final c = (_closing ? _closeCurve : _openCurve).transform(raw);
-    final r = Rect.lerp(_from, _to, c)!; // may overshoot (c > 1) on open
+    final r = Rect.lerp(_from, _to, c)!;
 
     final fullW = _cardW;
 
-    // Tilt = a small hump: 0 -> peak -> 0 inside the first _tiltSpan of the
-    // flight, so the card starts flat-ish, leans while it moves and lands flat.
-    // On open the peak comes early (ease-out), on close it is symmetric.
     final u = (raw / _tiltSpan).clamp(0.0, 1.0);
     final hump = math.sin(
       math.pi * (_closing ? u : Curves.easeOut.transform(u)),
@@ -203,7 +185,7 @@ class _BillsViewState extends State<_BillsView>
 
     final scale = r.width / fullW;
     final m = Matrix4.identity()
-      ..setEntry(3, 2, 0.0015) // perspective
+      ..setEntry(3, 2, 0.0015)
       ..rotateX(angle)
       ..scale(scale, scale, 1.0);
 
@@ -273,7 +255,6 @@ class _BillsViewState extends State<_BillsView>
                 child: GestureDetector(
                   onVerticalDragUpdate: _onSheetDragUpdate,
                   onVerticalDragEnd: _onSheetDragEnd,
-                  // raster once, then the sheet only moves as a texture
                   child: RepaintBoundary(
                     key: _panelKey,
                     child: DetailsPanel(
@@ -285,7 +266,6 @@ class _BillsViewState extends State<_BillsView>
                 ),
               ),
             ),
-            // the card itself flies list <-> sheet, above everything
             if (_flying)
               IgnorePointer(
                 child: AnimatedBuilder(
@@ -300,8 +280,6 @@ class _BillsViewState extends State<_BillsView>
   }
 }
 
-/// ease-out with an overshoot (the card flies slightly past the sheet and
-/// settles back, as in the video). Bigger [s] = bigger overshoot.
 class _BackOut extends Curve {
   final double s;
   const _BackOut(this.s);

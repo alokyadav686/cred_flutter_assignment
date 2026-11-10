@@ -13,14 +13,12 @@ class StatementSummaryModel extends StatementSummary {
     super.cashbackText,
   });
 
-  /// [item] = item with template_name == unbilled_statement_info_section_v2
   factory StatementSummaryModel.fromJson(Map<String, dynamic>? item) {
     final props = item?.obj('template_properties') ?? const <String, dynamic>{};
     final body = props.obj('body');
     final due = body.obj('statement');
     final recent = body.obj('unbilled');
 
-    // cashback text lives in child_list[0].body.flipper_config[0].text_1
     String? cashback;
     final children = props.objList('child_list');
     if (children.isNotEmpty) {

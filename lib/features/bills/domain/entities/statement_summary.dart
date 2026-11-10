@@ -1,13 +1,13 @@
 import 'package:equatable/equatable.dart';
 
 class StatementSummary extends Equatable {
-  final String dueHeading; // STATEMENT DUE FOR 1 CARD
-  final String dueAmountText; // ₹50,000.00
-  final String dueTabLabel; // TOTAL DUE
+  final String dueHeading;
+  final String dueAmountText;
+  final String dueTabLabel;
   final int dueCount;
-  final String payBillTitle; // Pay bill
-  final String recentTabLabel; // RECENT SPENDS
-  final String recentAmountText; // ₹0.00
+  final String payBillTitle;
+  final String recentTabLabel;
+  final String recentAmountText;
   final String? cashbackText;
 
   const StatementSummary({

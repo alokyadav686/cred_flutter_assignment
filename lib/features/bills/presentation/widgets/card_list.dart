@@ -8,29 +8,6 @@ import 'package:flutter/services.dart' show HapticFeedback;
 
 import 'bank_card.dart';
 
-// ════════════════════════════════════════════════════════════
-//  CARD LIST
-//
-//  Idea: cards are NOT children of the scroll view. An invisible
-//  ListView sits on top only to give us scroll physics + offset.
-//  We paint the cards ourselves from the offset, so we control
-//  position, scale and z-order (stack at bottom, unfolds on scroll).
-//
-//  States:
-//   1. Swipe left on a card -> the list scrolls that card to the top,
-//      it tilts in 3D and the 6-action grid appears on the right.
-//      Swipe right to close.
-//   2. Long press on a card (or tap its pill) -> onOpenDetails (top sheet).
-//   3. Scroll down -> the stack unfolds into a list, scroll back up -> it
-//      folds back into the stack (snaps to either end when you let go).
-//
-//  PERFORMANCE
-//   * Each BankCard is built ONCE (cached, RepaintBoundary). The scroll
-//     listener only moves / scales them, it never rebuilds their contents.
-//   * The alternating pill text has its own ValueListenableBuilder, so the
-//     card layer does not rebuild every 3 seconds.
-// ════════════════════════════════════════════════════════════
-
 class _Slot {
   final double top, scale, pill;
   const _Slot(this.top, this.scale, this.pill);
@@ -59,12 +36,7 @@ const _actionRows = <List<_Act>>[
 
 class CardList extends StatefulWidget {
   final List<CardEntity> cards;
-  /// [globalRect] = where the pressed card is drawn right now (screen coords),
-  /// used by the page to fly the card into the details sheet.
-  final void Function(CardEntity card, int index, Rect globalRect)
-  onOpenDetails;
-
-  /// Card that is currently "lifted" into the details sheet -> not painted here.
+  final void Function(CardEntity card, int index, Rect globalRect) onOpenDetails;
   final int? hiddenIndex;
 
   const CardList({
@@ -80,19 +52,15 @@ class CardList extends StatefulWidget {
 
 class _CardListState extends State<CardList>
     with SingleTickerProviderStateMixin {
-  // layout numbers (dp), measured from the screenshots
   static const double cardH = 190;
-  static const double gap = 76; // space between two cards (pill lives here)
+  static const double gap = 76;
   static const double extent = cardH + gap;
   static const double topPad = 20;
   static const double hMargin = 20;
-  static const double stackVisible =
-      120; // how much of the front stacked card shows
+  static const double stackVisible = 120;
 
-  // ── unfold tuning ──
-  static const double stagger = 36; // scroll delay between two cards starting
-  static const double span = 150; // scroll distance one card takes to unfold
-  // total scroll needed = 3 * stagger + span  (= 258, must stay < extent)
+  static const double stagger = 36;
+  static const double span = 150;
   static const double unfoldEnd = 3 * stagger + span;
 
   final _sc = ScrollController();
@@ -108,14 +76,13 @@ class _CardListState extends State<CardList>
 
   List<Widget> _cardWidgets = const [];
 
-  int? expanded; // index of the card that is tilted with action grid
-  bool loaded = false; // skeleton -> real icons
+  int? expanded;
+  bool loaded = false;
 
   @override
   void initState() {
     super.initState();
     _syncCards();
-    // pill text alternates "2 pending actions" <-> "View details"
     _timer = Timer.periodic(
       const Duration(seconds: 3),
       (_) => _pillTick.value = !_pillTick.value,
@@ -140,8 +107,6 @@ class _CardListState extends State<CardList>
     super.dispose();
   }
 
-  /// Builds every card exactly once. The same instances are reused in every
-  /// frame so Flutter never rebuilds / repaints card contents while animating.
   void _syncCards() {
     _cardWidgets = [
       for (int i = 0; i < widget.cards.length; i++)
@@ -152,7 +117,6 @@ class _CardListState extends State<CardList>
     ];
   }
 
-  // Unfold progress (0..1, eased) of card i for a given scroll offset.
   double _progress(int i, double offset) {
     if (i == 0) return 1;
     final start = (i - 1) * stagger;
@@ -160,31 +124,27 @@ class _CardListState extends State<CardList>
     return Curves.easeOutCubic.transform(raw);
   }
 
-  // Where card i is drawn for a given scroll offset.
   _Slot _slot(int i, double offset, double vh) {
     final natural = topPad + i * extent - offset;
     if (i == 0) return _Slot(natural, 1, 1);
 
-    final e = _progress(i, offset); // 0 = stacked, 1 = unfolded
+    final e = _progress(i, offset);
     final stackTop = vh - stackVisible;
     final stackPos = <double>[
-      stackTop, // front of the stack
-      stackTop - 69, // 2nd
-      stackTop - 87, // 3rd
-      stackTop - 98, // 4th (and everything behind it)
+      stackTop,
+      stackTop - 69,
+      stackTop - 87,
+      stackTop - 98,
     ];
     const stackScale = <double>[1.06, 1.0, 0.87, 0.74];
     final k = math.min(i - 1, 3);
 
-    // stack is pinned (does NOT move with scroll); card flies to its natural spot
     final top = stackPos[k] + (natural - stackPos[k]) * e;
     final scale = stackScale[k] + (1 - stackScale[k]) * e;
-    // pill appears only in the last 40% of this card's unfold
     final pill = ((e - 0.6) / 0.4).clamp(0.0, 1.0);
     return _Slot(top, scale, pill);
   }
 
-  // snap to fully stacked or fully unfolded when user lets go mid-way
   void _snapIfNeeded() {
     if (_snapping || expanded != null || !_sc.hasClients) return;
     final o = _sc.offset;
@@ -229,7 +189,6 @@ class _CardListState extends State<CardList>
     if (mounted) setState(() => expanded = null);
   }
 
-  // index of the card under [pos], or -1
   int _cardAt(Offset pos, double w, double vh) {
     final offset = _sc.hasClients ? _sc.offset : 0.0;
     for (var i = 0; i < widget.cards.length; i++) {
@@ -247,10 +206,6 @@ class _CardListState extends State<CardList>
     return -1;
   }
 
-  // Long press: find the card under the finger, measure exactly where it is
-  // drawn right now (it may be scaled / stacked) and hand that rect to the page.
-  // The page hides this card in the list, flies it into the details sheet and,
-  // on close, flips it once and lands it back on this very rect.
   void _onLongPress(Offset pos, double w, double vh) {
     if (expanded != null || widget.hiddenIndex != null) return;
     final i = _cardAt(pos, w, vh);
@@ -269,7 +224,7 @@ class _CardListState extends State<CardList>
   }
 
   void _onHorizontalEnd(DragEndDetails d, double w, double vh) {
-    final v = d.primaryVelocity ?? 0; // negative = swipe left
+    final v = d.primaryVelocity ?? 0;
     if (expanded != null) {
       if (v > 300) _collapse();
       return;
@@ -293,14 +248,12 @@ class _CardListState extends State<CardList>
 
         return Stack(
           children: [
-            // 1) cards, painted by us (moves only on scroll)
             ClipRect(
               child: AnimatedBuilder(
                 animation: _sc,
                 builder: (context, _) => _cardsLayer(w, vh),
               ),
             ),
-            // 2) invisible scroller on top: gives physics + offset + gestures
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onLongPressStart: (d) => _onLongPress(d.localPosition, w, vh),
@@ -323,7 +276,6 @@ class _CardListState extends State<CardList>
                 ),
               ),
             ),
-            // 3) tilted card + action grid
             if (expanded != null)
               IgnorePointer(child: ClipRect(child: _expandedOverlay(w, vh))),
           ],
@@ -337,7 +289,6 @@ class _CardListState extends State<CardList>
     final cw = w - 2 * hMargin;
     final children = <Widget>[];
 
-    // paint back-to-front so lower index ends up on top (matters in the stack)
     for (var i = widget.cards.length - 1; i >= 0; i--) {
       if (i == expanded || i == widget.hiddenIndex) continue;
       final s = _slot(i, offset, vh);
@@ -372,7 +323,6 @@ class _CardListState extends State<CardList>
     return Stack(children: children);
   }
 
-  // alternates the pending-actions text and "View details" (own rebuild scope)
   Widget _pillFor(CardEntity card) {
     return ValueListenableBuilder<bool>(
       valueListenable: _pillTick,
@@ -402,8 +352,6 @@ class _CardListState extends State<CardList>
       builder: (context, _) {
         final t = Curves.easeInOutCubic.transform(_tilt.value);
 
-        // perspective + rotate + scale + shift left
-        // (if the card leans the wrong way on your device, flip the sign of rotationY)
         final m4 =
             Matrix4.translationValues(-0.62 * w * t, 52 * t, 0) *
             (Matrix4.identity()..setEntry(3, 2, 0.0016 * t)) *
@@ -453,10 +401,6 @@ class _CardListState extends State<CardList>
     );
   }
 }
-
-// ════════════════════════════════════════════════════════════
-//  SMALL WIDGETS
-// ════════════════════════════════════════════════════════════
 
 class _ActionItem extends StatelessWidget {
   final _Act a;

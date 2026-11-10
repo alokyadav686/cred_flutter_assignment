@@ -9,7 +9,6 @@ class BillsHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = data.statement;
 
-    // "₹50,000.00" -> "₹50,000" + ".00"
     final amt = s.dueAmountText;
     final dot = amt.lastIndexOf('.');
     final whole = dot == -1 ? amt : amt.substring(0, dot);

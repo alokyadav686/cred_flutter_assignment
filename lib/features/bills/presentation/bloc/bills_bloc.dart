@@ -20,7 +20,6 @@ class BillsBloc extends Bloc<BillsEvent, BillsState> {
     await _fetch(emit);
   }
 
-  // no spinner, current data stays on screen until new data arrives
   Future<void> _onRefresh(BillsRefreshRequested e, Emitter<BillsState> emit) =>
       _fetch(emit);
 

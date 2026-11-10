@@ -4,7 +4,7 @@ import 'card_entity.dart';
 import 'statement_summary.dart';
 
 class BillsData extends Equatable {
-  final String walletBalance; // ₹9,67,340 (top bar)
+  final String walletBalance;
   final StatementSummary statement;
   final List<CardEntity> cards;
 

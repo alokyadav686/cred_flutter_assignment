@@ -2,15 +2,15 @@ import 'package:equatable/equatable.dart';
 
 class CardEntity extends Equatable {
   final String id;
-  final String last4Text; // "•• 1234"
+  final String last4Text;
   final String holder;
-  final String backgroundUrl; // card art
+  final String backgroundUrl;
   final String miniCardUrl;
-  final String? networkLogoUrl; // e.g. RuPay
-  final String? amountText; // "₹50,000.00" (only for the card with a due)
-  final String? dueText; // "DUE ON 18 SEP"
+  final String? networkLogoUrl;
+  final String? amountText;
+  final String? dueText;
   final String payTitle;
-  final String? pendingActionsText; // "2 pending actions"
+  final String? pendingActionsText;
   final bool hasViewDetails;
 
   const CardEntity({
