@@ -47,9 +47,16 @@ class _BillsViewState extends State<_BillsView>
   static const _openCurve = _BackOut(2.4);
   static const _closeCurve = Curves.easeInOutCubic;
 
-  // ── flip tuning (card coming back to its list slot) ──
-  static const double _flipTurns = 1; // 1 = one full flip, 0.5 = half flip
-  static const int _flyBackMs = 750; // flight (and flip) duration on close
+  // ── tilt tuning (measured from the reference video, 15s-20s) ──
+  // The card is NEVER flipped over. While it flies it only LEANS a little
+  // (rotateX, radians) and is flat again before it lands:
+  //   open : card leans back   (top edge towards you, bottom edge narrower)
+  //   close: card leans forward (bottom edge towards you, top edge narrower)
+  // If a lean goes the wrong way on your device, flip the sign of that value.
+  static const double _openTilt = 0.45; // ~26 degrees at the peak
+  static const double _closeTilt = 0.50; // ~29 degrees at the peak
+  static const double _tiltSpan = 0.5; // tilt lives in the first 50% of flight
+  static const int _flyBackMs = 650; // close flight duration
 
   final GlobalKey _panelKey = GlobalKey();
   CardEntity? detail;
@@ -185,15 +192,14 @@ class _BillsViewState extends State<_BillsView>
 
     final fullW = _cardW;
 
-    // CLOSE: the card does ONE full flip around its horizontal axis while it
-    // travels back to its slot (angle 0 -> 2*pi*_flipTurns, eased, so it
-    // starts and lands perfectly flat).
-    // (flip the sign of the angle if it should rotate the other way)
-    final angle = _closing
-        ? 2 * math.pi * _flipTurns * Curves.easeInOutCubic.transform(raw)
-        : 0.0;
-    // past 90 degrees we are looking at the back of the card
-    final showBack = math.cos(angle) < 0;
+    // Tilt = a small hump: 0 -> peak -> 0 inside the first _tiltSpan of the
+    // flight, so the card starts flat-ish, leans while it moves and lands flat.
+    // On open the peak comes early (ease-out), on close it is symmetric.
+    final u = (raw / _tiltSpan).clamp(0.0, 1.0);
+    final hump = math.sin(
+      math.pi * (_closing ? u : Curves.easeOut.transform(u)),
+    );
+    final angle = _closing ? -_closeTilt * hump : _openTilt * hump;
 
     final scale = r.width / fullW;
     final m = Matrix4.identity()
@@ -212,14 +218,7 @@ class _BillsViewState extends State<_BillsView>
           child: Transform(
             alignment: Alignment.center,
             transform: m,
-            child: showBack
-                // rotateX(pi) mirrors the child, so mirror it back once
-                ? Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.rotationX(math.pi),
-                    child: const _CardBack(),
-                  )
-                : RepaintBoundary(child: BankCard(detail!)),
+            child: RepaintBoundary(child: BankCard(detail!)),
           ),
         ),
       ],
@@ -296,32 +295,6 @@ class _BillsViewState extends State<_BillsView>
               ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// What you see while the card is mid-flip (its back side).
-class _CardBack extends StatelessWidget {
-  const _CardBack();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF3A3F45), Color(0xFF15181B)],
-        ),
-        boxShadow: const [
-          BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 6)),
-        ],
-      ),
-      child: Align(
-        alignment: const Alignment(0, -0.55),
-        child: Container(height: 40, color: Colors.black),
       ),
     );
   }

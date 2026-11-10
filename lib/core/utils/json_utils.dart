@@ -1,4 +1,3 @@
-/// Null-safe helpers so parsing never crashes on a missing key.
 extension JsonX on Map<String, dynamic> {
   Map<String, dynamic> obj(String key) {
     final v = this[key];
@@ -13,5 +12,4 @@ extension JsonX on Map<String, dynamic> {
   String text(String key) => this[key]?.toString() ?? '';
 }
 
-/// "<format>2 pending actions</format>" -> "2 pending actions"
 String stripTags(String s) => s.replaceAll(RegExp(r'<[^>]*>'), '').trim();
